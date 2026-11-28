@@ -413,3 +413,17 @@
 .docs-prose :where(pre) .line {
   display: block;
 }
+
+/* Landing use-case cards: the docyard theme's single-column grid uses a
+ * bare 1fr track, whose min-content minimum lets the code panel widen the
+ * page past a phone viewport. minmax(0, 1fr) keeps it inside. The
+ * selector out-ranks the component's scoped .lu[data-v-*] rule. Drop
+ * this once the docyard flake input carries the same fix. */
+article.lu.lu {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 980px) {
+  article.lu.lu {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 14fr);
+  }
+}

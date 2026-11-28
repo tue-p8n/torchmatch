@@ -276,19 +276,19 @@ const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class=
 }
 
 .lh-term-body :deep(.lh-kw) {
-  color: light-dark(#cf222e, #ff7b72);
+  color: light-dark(#d73a49, #f97583);
 }
 
 .lh-term-body :deep(.lh-fn) {
-  color: light-dark(#8250df, #d2a8ff);
+  color: light-dark(#6f42c1, #b392f0);
 }
 
 .lh-term-body :deep(.lh-num) {
-  color: light-dark(#0550ae, #79c0ff);
+  color: light-dark(#005cc5, #79b8ff);
 }
 
 .lh-term-body :deep(.lh-str) {
-  color: light-dark(#0a3069, #a5d6ff);
+  color: light-dark(#032f62, #9ecbff);
 }
 
 .lh-term-body :deep(.lh-out) {
