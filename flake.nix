@@ -55,7 +55,6 @@
 
           apps = import ./nix/apps.nix {
             inherit pkgs lib variants;
-            inherit (config) docyard;
             defaultVariantName = "cu128";
           };
 
