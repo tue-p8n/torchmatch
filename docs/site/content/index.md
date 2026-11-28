@@ -9,7 +9,7 @@ seo:
 
 ::landing-section
 ---
-index: '01'
+index: ''
 title: Use cases
 subtitle: Assignment covers discrete one-to-one matching; transport covers continuous distributions and point clouds.
 ---

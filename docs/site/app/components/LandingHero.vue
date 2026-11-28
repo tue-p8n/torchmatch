@@ -2,15 +2,15 @@
 // Rendered with v-html so source whitespace is isolated from any Vue/HTML
 // formatter. Lines must stay flush-left here; the <pre> preserves them as-is.
 const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class="lh-kw">import</span> torch, torchmatch
-<span class="lh-prompt">&gt;&gt;&gt;</span> cost = torch.rand(<span class="lh-num">8</span>, <span class="lh-num">8</span>)
-<span class="lh-prompt">&gt;&gt;&gt;</span> torchmatch.assignment.solve(cost)
+<span class="lh-prompt">&gt;&gt;&gt;</span> cost = torch.<span class="lh-fn">rand</span>(<span class="lh-num">8</span>, <span class="lh-num">8</span>)
+<span class="lh-prompt">&gt;&gt;&gt;</span> torchmatch.assignment.<span class="lh-fn">solve</span>(cost)
 <span class="lh-out">tensor([5, 7, 0, 4, 1, 6, 2, 3])</span>
-<span class="lh-prompt">&gt;&gt;&gt;</span> costs = torch.rand(<span class="lh-num">64</span>, <span class="lh-num">32</span>, <span class="lh-num">32</span>, device=<span class="lh-str">"cuda"</span>)
-<span class="lh-prompt">&gt;&gt;&gt;</span> torchmatch.assignment.solve(costs).shape
+<span class="lh-prompt">&gt;&gt;&gt;</span> costs = torch.<span class="lh-fn">rand</span>(<span class="lh-num">64</span>, <span class="lh-num">32</span>, <span class="lh-num">32</span>, device=<span class="lh-str">"cuda"</span>)
+<span class="lh-prompt">&gt;&gt;&gt;</span> torchmatch.assignment.<span class="lh-fn">solve</span>(costs).shape
 <span class="lh-out">torch.Size([64, 32])</span>
-<span class="lh-prompt">&gt;&gt;&gt;</span> x = torch.randn(<span class="lh-num">512</span>, <span class="lh-num">3</span>, device=<span class="lh-str">"cuda"</span>)
-<span class="lh-prompt">&gt;&gt;&gt;</span> y = torch.randn(<span class="lh-num">512</span>, <span class="lh-num">3</span>, device=<span class="lh-str">"cuda"</span>)
-<span class="lh-prompt">&gt;&gt;&gt;</span> torchmatch.transport.samples.loss(x, y)
+<span class="lh-prompt">&gt;&gt;&gt;</span> x = torch.<span class="lh-fn">randn</span>(<span class="lh-num">512</span>, <span class="lh-num">3</span>, device=<span class="lh-str">"cuda"</span>)
+<span class="lh-prompt">&gt;&gt;&gt;</span> y = torch.<span class="lh-fn">randn</span>(<span class="lh-num">512</span>, <span class="lh-num">3</span>, device=<span class="lh-str">"cuda"</span>)
+<span class="lh-prompt">&gt;&gt;&gt;</span> torchmatch.transport.samples.<span class="lh-fn">loss</span>(x, y)
 <span class="lh-out">tensor(0.0342, device='cuda:0')</span></code>`;
 </script>
 
@@ -265,27 +265,33 @@ const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class=
   background: var(--ui-bg-elevated, white);
 }
 
-.lh-prompt {
+/* The terminal body is injected with v-html, which scoped styles never
+ * reach (its nodes carry no data-v attribute), so the token rules go
+ * through :deep(). Colors follow the github-light / github-dark Shiki
+ * themes used for the docs' own code blocks. */
+.lh-term-body :deep(.lh-prompt) {
   color: var(--color-primary-500);
   user-select: none;
   margin-right: 0.4rem;
 }
 
-.lh-kw {
-  color: var(--color-primary-500);
+.lh-term-body :deep(.lh-kw) {
+  color: light-dark(#cf222e, #ff7b72);
 }
 
-.lh-num {
-  color: var(--ui-text);
-  font-weight: 500;
+.lh-term-body :deep(.lh-fn) {
+  color: light-dark(#8250df, #d2a8ff);
 }
 
-.lh-str {
-  color: var(--ui-text);
-  font-weight: 500;
+.lh-term-body :deep(.lh-num) {
+  color: light-dark(#0550ae, #79c0ff);
 }
 
-.lh-out {
+.lh-term-body :deep(.lh-str) {
+  color: light-dark(#0a3069, #a5d6ff);
+}
+
+.lh-term-body :deep(.lh-out) {
   color: var(--ui-text-muted);
 }
 </style>
