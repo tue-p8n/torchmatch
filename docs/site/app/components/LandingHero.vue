@@ -71,6 +71,7 @@ const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class=
 
 <style scoped>
 .lh {
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   padding-block: clamp(2.5rem, 4vw, 4rem);
@@ -84,11 +85,15 @@ const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class=
  * terminal is the product — it gets the majority of the width. */
 .lh-body {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: clamp(3rem, 6vw, 5rem);
+  /* minmax(0, …) so the terminal's long lines scroll inside it instead of
+   * widening the column past a phone viewport. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(2rem, 5cqi, 4rem);
 }
 
-@media (min-width: 960px) {
+/* Sized against the hero's own width, not the viewport: next to the
+ * docs sidebar the content column is far narrower than the window. */
+@container (min-width: 860px) {
   .lh-body {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-items: stretch;
@@ -96,6 +101,7 @@ const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class=
 }
 
 .lh-left {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -106,7 +112,9 @@ const terminal = `<code><span class="lh-prompt">&gt;&gt;&gt;</span> <span class=
 .lh-title {
   font-family: var(--font-mono);
   font-weight: 800;
-  font-size: clamp(3rem, 9vw, 6.5rem);
+  /* "torchmatch" is ten monospace glyphs (~5.8em wide at this tracking),
+   * so 16cqi keeps it inside its column at any width. */
+  font-size: clamp(2.25rem, 16cqi, 4.5rem);
   line-height: 1;
   letter-spacing: -0.04em;
   margin: 0 0 1.25rem 0;

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// Sidebar navigation mode: the landing page sits in the docs layout too,
+// so the section tree stays visible from the home page.
+definePageMeta({ layout: "docs" });
+
 const { data: page } = await useAsyncData("index", () =>
   queryCollection("landing").path("/").first(),
 );

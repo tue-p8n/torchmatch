@@ -9,6 +9,9 @@ export default defineAppConfig({
     siteName: "torchmatch",
   },
   header: {
+    // Navigation lives only in the left sidebar (every page, landing
+    // included); the header keeps the logo, search, and icon links.
+    navMode: "sidebar",
     title: "",
     to: "/",
     logo: {
