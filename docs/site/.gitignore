@@ -16,3 +16,9 @@ public/machines.json
 # Logs / OS junk
 *.log
 .DS_Store
+
+# Generated at build time: API reference JSON from docyard's extraction
+# (docs-build / docs-serve run it before Nuxt) and notebook output images
+# the docyard theme extracts from the tutorial .ipynb files.
+public/docyard/
+public/_nb/
