@@ -7,12 +7,14 @@
 # ones.
 #
 # Apps run from the repository root (caller's CWD when invoked via
-# `nix run .#<app>`). Docs apps (docs-serve, docs-build, docs-preview) are
-# provided by the docyard flake module and are not defined here.
+# `nix run .#<app>`). The docyard flake module provides `docs-serve`; it no
+# longer ships a build app for a project-owned Nuxt site (explicit mode), so
+# `docs-build` is defined here from the same `docyard` options.
 {
   pkgs,
   lib,
   variants,
+  docyard,
   defaultVariantName ? "cu128",
 }:
 let
@@ -119,6 +121,60 @@ let
     text = ''python scripts/nb_render.py "$@"'';
   };
 
+  # Static build of the explicit-mode Nuxt site into
+  # `<site.directory>/.output/public`, for the GitHub Pages workflow. Mirrors
+  # the docyard dev-server preamble (preHook, API extraction, bun install),
+  # then runs `nuxt generate` with the docyard theme as a layer.
+  docs-build =
+    let
+      site = docyard.site;
+      apisJson = builtins.toJSON (
+        map (api: {
+          inherit (api) language name;
+          src = api.src;
+        }) site.apis
+      );
+    in
+    pkgs.writeShellApplication {
+      name = "docs-build";
+      runtimeInputs = [
+        docyard.core
+        docyard.nodejs
+        docyard.bun
+        pkgs.jq
+        pkgs.coreutils
+        (docyard.python.withPackages (ps: [ ps.griffe ]))
+      ];
+      text = ''
+        REPO_ROOT="$PWD"
+        export DOCYARD_SEARCH_BACKEND=${lib.escapeShellArg site.search.backend}
+        export DOCYARD_RENDER_MODE=${lib.escapeShellArg site.render.mode}
+        export DOCYARD_RENDER_TARGET=${lib.escapeShellArg site.render.target}
+        export DOCYARD_CONTENT_RUNTIME=${lib.escapeShellArg site.render.contentRuntime}
+        ${lib.concatStrings (
+          lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}\n") site.extraEnv
+        )}
+        ${site.preHook}
+        SITE_DIR="$REPO_ROOT/${site.directory}"
+        tmpdir=$(mktemp -d)
+        trap 'rm -rf "$tmpdir"' EXIT
+        jq -n \
+          --arg out "$SITE_DIR/${site.outDir}" \
+          --arg root "$REPO_ROOT" \
+          --argjson apis ${lib.escapeShellArg apisJson} \
+          '{out: $out, apis: ($apis | map(.src = ($root + "/" + .src))), packages: []}' \
+          > "$tmpdir/docyard.config.json"
+        DOCYARD_THEME_PATH=${lib.escapeShellArg docyard.themePath} \
+          docyard extract all --config "$tmpdir/docyard.config.json"
+        cd "$SITE_DIR"
+        # A DOCYARD_THEME_PATH inherited from a devshell would make the
+        # install-time `nuxt prepare` load the theme before NODE_PATH is set.
+        env -u DOCYARD_THEME_PATH bun install --frozen-lockfile
+        export NODE_PATH="$SITE_DIR/node_modules''${NODE_PATH:+:$NODE_PATH}"
+        DOCYARD_THEME_PATH=${lib.escapeShellArg docyard.themePath} bun run build
+      '';
+    };
+
   flatApps = {
     inherit
       benchmark-init
@@ -127,7 +183,7 @@ let
       benchmark-validate
       ;
     inherit test lint;
-    inherit nb-render;
+    inherit nb-render docs-build;
   }
   // perVariantTests
   // perVariantLints;
