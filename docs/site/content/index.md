@@ -9,7 +9,7 @@ seo:
 
 ::landing-section
 ---
-index: '01'
+index: ''
 title: Use cases
 subtitle: Assignment covers discrete one-to-one matching; transport covers continuous distributions and point clouds.
 ---
@@ -377,93 +377,4 @@ Standard optimal transport requires the source and target distributions to have 
   :::
 ::
 
-::
-
-::landing-section
----
-index: '02'
-title: What AUTO picks
-subtitle: 'The assignment dispatcher routes by device, shape, and size. Seven rows of the decision tree; the full version is in the choosing tutorial.'
----
-
-::landing-chooser
----
-rows:
-  - have: 'One cost matrix on CPU · <code>N×M ≤ 64</code>'
-    use: 'jonker_scalar'
-    why: 'Sequential reference; lowest overhead at tiny sizes'
-  - have: 'One cost matrix on CPU · square · any size'
-    use: 'jonker_compact'
-    why: 'Tightest AVX2-gather inner loop'
-  - have: 'One cost matrix on CPU · rectangular · any size'
-    use: 'jonker_dense'
-    why: 'AVX2 flat-pointer; rectangular-capable'
-  - have: 'A batch of cost matrices on CPU'
-    use: 'jonker_compact_batch <span style="color:var(--ui-color-text-dimmed)">·or·</span> jonker_dense_batch'
-    why: '<code>at::parallel_for</code> over problems; compact when square'
-  - have: 'A batch of square <code>K ≤ 64</code> matrices on CUDA'
-    use: 'jonker_dense_batch (CUDA)'
-    why: 'Single-block-per-problem tiled kernel; CUDA-graph-safe'
-  - have: 'One cost matrix on CUDA · <code>N ≥ 32</code>'
-    use: 'lawler'
-    why: "Lawler's parallel-BFS tree augmentation; dense-favored"
-  - have: 'One cost matrix on CUDA · <code>N &lt; 32</code> or tied / quantized'
-    use: 'munkres'
-    why: "Munkres' single-path Hungarian; sparse-favored"
----
-::
-
-[Full decision tree →](/algorithms/assignment/choosing){.lc-link}
-
-::
-
-::landing-section
----
-index: '03'
-title: Transport backends
-subtitle: 'The transport dispatcher resolves by problem type. Pick the backend that matches your cost representation, marginal constraints, and differentiability needs.'
----
-
-::landing-chooser
----
-rows:
-  - have: 'Differentiable soft plan from cost matrix'
-    use: 'LOG_SINKHORN'
-    why: 'Default AUTO; Sinkhorn LSE loop; returns log-plan (B, N, M); grads w.r.t. cost'
-  - have: 'Symmetric OT metric / training loss'
-    use: 'SINKHORN_DIVERGENCE'
-    why: 'Debiased; positive; symmetric; cancels self-transport bias; returns scalar per batch'
-  - have: 'Partial matching or unequal total mass'
-    use: 'UNBALANCED_SINKHORN'
-    why: 'KL-relaxed marginal constraints; tune via <code>reach</code>; handles outliers'
-  - have: 'Two raw point clouds on CUDA'
-    use: 'transport.samples.loss'
-    why: 'Triton streaming kernel; no N×M allocation; fuses cost + LSE; grads through both sets'
-  - have: 'Exact Earth Mover&apos;s Distance (no regularization)'
-    use: 'EXACT_EMD'
-    why: 'Network simplex; no bias; CPU-only; reference quality for small problems'
----
-::
-
-[Transport reference →](/algorithms/transport/reference){.lc-link}
-
-::
-
-::landing-cta
----
-command: '$ pip install torchmatch'
-links:
-  - label: 'Quickstart →'
-    href: /getting-started
-  - label: Tutorials
-    href: /algorithms
-  - label: 'Source ↗'
-    href: https://github.com/khwstolle/torchmatch
-    external: true
-specs:
-  - key: REQUIRES
-    value: 'Python 3.13 · PyTorch ≥ 2.11 · x86-64 Linux'
-  - key: CUDA WHEELS
-    value: 'cu126 · cu128 · cu130 · cu132 · cu134'
----
 ::

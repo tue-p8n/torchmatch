@@ -7,8 +7,8 @@
 # ones.
 #
 # Apps run from the repository root (caller's CWD when invoked via
-# `nix run .#<app>`). Docs apps (docs-serve, docs-build, docs-preview) are
-# provided by the docyard flake module and are not defined here.
+# `nix run .#<app>`). Docs apps (docs-serve, docs-build) are provided by the
+# docyard flake module and are not defined here.
 {
   pkgs,
   lib,

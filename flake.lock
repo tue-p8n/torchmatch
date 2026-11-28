@@ -35,11 +35,11 @@
         "treefmt": "treefmt"
       },
       "locked": {
-        "lastModified": 1794398672,
-        "narHash": "sha256-Ok02aE72ZGNuLOASxJqBgBY0gwc0EOO82A+jXDhPxgE=",
+        "lastModified": 1795877240,
+        "narHash": "sha256-dbU7eo1mIxYZYY4ZfEIJiycK93qi8BRr2JAwK+66CL4=",
         "owner": "docyard-project",
         "repo": "docyard",
-        "rev": "4157c817bf7c423bdf4664787ea7f516bf6db8a7",
+        "rev": "2959b8039a030f659fced3e9d91e27958923dff1",
         "type": "github"
       },
       "original": {

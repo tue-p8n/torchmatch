@@ -39,13 +39,11 @@ jobs:
             access-tokens = github.com=${{ secrets.DOCYARD_PAT }}
 
       - name: Build docs site
-        # nix run .#docs-build runs scripts/benchmark_aggregate.py itself
-        # (wired as docyard.site.preHook) and resolves DOCYARD_THEME_PATH
-        # from the docyard flake input before building -- bypassing this
-        # (the previous approach: bun install + bun run build directly in
-        # docs/site) silently built the Nuxt app with an EMPTY `extends`
-        # array, since DOCYARD_THEME_PATH was never set, producing a site
-        # with no docyard theme/components at all.
+        # nix run .#docs-build (nix/apps.nix) runs the docyard preHook
+        # (scripts/benchmark_aggregate.py) and API extraction, then
+        # `nuxt generate` with DOCYARD_THEME_PATH pointing at the docyard
+        # theme from the flake input. Building with bun directly would
+        # leave the Nuxt `extends` array empty and drop the theme.
         env:
           NUXT_PUBLIC_SITE_URL: https://torchmatch.khws.io
           GITHUB_SHA: ${{ github.sha }}

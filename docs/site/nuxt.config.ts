@@ -40,8 +40,12 @@ export default defineNuxtConfig({
     build: {
       markdown: {
         highlight: {
+          // `light` is set explicitly: the content module's defaults add a
+          // `light: material-theme-lighter` entry that survives the merge,
+          // and the color-mode `light` class selects it over `default`.
           theme: {
             default: "github-light",
+            light: "github-light",
             dark: "github-dark",
           },
           langs: [
