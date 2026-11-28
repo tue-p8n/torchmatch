@@ -190,7 +190,13 @@ def _reference(cost: torch.Tensor) -> tuple[int, float]:
     return int(keep.sum()), float(c[r[keep], col[keep]].sum())
 
 
-def _check_row_to_col(cost: torch.Tensor, row_to_col: torch.Tensor) -> None:
+# Ops that solve in float32 whatever the input dtype.
+_FLOAT32_INTERNAL = {"munkres", "hybrid", "jonker_dense_batch_cuda"}
+
+
+def _check_row_to_col(
+    cost: torch.Tensor, row_to_col: torch.Tensor, *, f32_internal: bool = False
+) -> None:
     cost = cost.cpu()
     out = row_to_col.cpu()
     n, m = cost.shape
@@ -205,7 +211,7 @@ def _check_row_to_col(cost: torch.Tensor, row_to_col: torch.Tensor) -> None:
     ref_count, ref_cost = _reference(cost)
     assert rows.numel() == ref_count, (out.tolist(), ref_count)
     got = float(picked.double().sum())
-    tol = 1e-3 if cost.dtype == torch.float32 else 1e-9
+    tol = 1e-3 if f32_internal or cost.dtype == torch.float32 else 1e-9
     assert got == pytest.approx(ref_cost, rel=tol, abs=tol), (got, ref_cost)
 
 
@@ -253,7 +259,9 @@ def test_2d_infeasible_issue_cases(op_name, case, dtype):
         pytest.skip("CUDA required")
     cost = _ISSUE_CASES[case].to(dtype)
     dev = cost.cuda() if op_name in _cuda_2d_names() else cost
-    _check_row_to_col(cost, _op(op_name)(dev))
+    _check_row_to_col(
+        cost, _op(op_name)(dev), f32_internal=op_name in _FLOAT32_INTERNAL
+    )
 
 
 def test_2x2_column_forbidden_leaves_one_row_unmatched():
@@ -276,7 +284,9 @@ def test_2d_random_gated_matches_reference(op_name, shape, forbid, negative, dty
         seed=hash((shape, forbid, negative)) % 2**31,
     )
     dev = cost.cuda() if op_name in _cuda_2d_names() else cost
-    _check_row_to_col(cost, _op(op_name)(dev))
+    _check_row_to_col(
+        cost, _op(op_name)(dev), f32_internal=op_name in _FLOAT32_INTERNAL
+    )
 
 
 def _random_batch(shape, *, dtype, seed):
@@ -328,7 +338,7 @@ def test_cuda_batch_random_gated_matches_reference(shape, dtype):
     costs = _random_batch(shape, dtype=dtype, seed=13)
     out = _op("jonker_dense_batch")(costs.cuda())
     for b in range(costs.size(0)):
-        _check_row_to_col(costs[b], out[b])
+        _check_row_to_col(costs[b], out[b], f32_internal=True)
 
 
 @pytest.mark.parametrize(
@@ -348,8 +358,35 @@ def test_solve_infeasible_both_sides_of_scalar_cutoff(shape, expected_op, case):
     _check_row_to_col(cost, solve(cost))
     matches, unmatched_rows, unmatched_cols = solve(cost, unpack=True)
     assert bool(torch.isfinite(cost[matches[:, 0], matches[:, 1]]).all())
-    assert matches.size(0) + unmatched_rows.numel() == shape[0]
-    assert matches.size(0) + unmatched_cols.numel() == shape[1]
+    n, m = shape
+    assert sorted(unmatched_rows.tolist()) == sorted(
+        set(range(n)) - set(matches[:, 0].tolist())
+    )
+    assert sorted(unmatched_cols.tolist()) == sorted(
+        set(range(m)) - set(matches[:, 1].tolist())
+    )
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_unpack_packed_keeps_column_zero_matched(device):
+    # Unmatched (-1) rows must not clear the mark of a matched column 0.
+    if device == "cuda" and not _CUDA:
+        pytest.skip("CUDA required")
+    from torchmatch.assignment._solve import _unpack_packed
+
+    packed = torch.tensor([0, -1, -1, -1], device=device)
+    matches, unmatched_rows, unmatched_cols = _unpack_packed(packed, 4)
+    assert matches.cpu().tolist() == [[0, 0]]
+    assert unmatched_rows.cpu().tolist() == [1, 2, 3]
+    assert unmatched_cols.cpu().tolist() == [1, 2, 3]
+
+
+@pytest.mark.parametrize("op_name", ["jonker_dense", "jonker_compact"])
+def test_sentinel_overflow_rejected(op_name):
+    # (K + 1) * range = 3 * 2e38 exceeds the float32 maximum.
+    cost = torch.tensor([[-2e38, _INF], [0.0, 0.0]], dtype=torch.float32)
+    with pytest.raises(RuntimeError, match="sentinel"):
+        _op(op_name)(cost)
 
 
 def test_solve_3d_infeasible():

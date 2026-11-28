@@ -154,11 +154,12 @@ def _unpack_packed_3d(
     unmatched_rows = torch.gather(row_idx, 1, unmatched_order)
 
     # Unmatched cols: mark matched col indices in a (B, m) bool, invert,
-    # then apply the same front-loading compaction.
-    col_mask = torch.zeros(b, m, dtype=torch.bool, device=device)
-    col_idx_for_scatter = packed.clamp(min=0)
-    col_mask.scatter_(1, col_idx_for_scatter, matched_mask)
-    unmatched_col_mask = ~col_mask
+    # then apply the same front-loading compaction. Unmatched rows scatter
+    # into a spare trailing column so they never clear a real column's mark.
+    col_mask = torch.zeros(b, m + 1, dtype=torch.bool, device=device)
+    col_idx_for_scatter = torch.where(matched_mask, packed, m)
+    col_mask.scatter_(1, col_idx_for_scatter, True)
+    unmatched_col_mask = ~col_mask[:, :m]
     col_order = torch.argsort((~unmatched_col_mask).long(), dim=-1, stable=True)
     col_range = torch.arange(m, device=device).expand(b, m)
     unmatched_cols = torch.gather(col_range, 1, col_order)

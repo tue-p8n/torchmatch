@@ -218,7 +218,7 @@ __global__ void k_scan_sentinel_stats(const scalar_t *__restrict__ data, int64_t
             if (v < scalar_t(0))
                 stats->has_neg_inf = 1;
             // +inf is a forbidden-edge marker, not an error; it is
-            // excluded from the max-finite reduction below.
+            // excluded from the lo / hi range scan below.
         } else {
             atomic_min_val(&stats->lo, v);
             atomic_max_val(&stats->hi, v);
@@ -277,8 +277,13 @@ inline scalar_t compute_inf_sentinel(const torch::stable::Tensor &cost,
     STD_TORCH_CHECK(!h.has_neg_inf,
                     "cost matrix contains -inf; -inf has no forbidden-edge meaning");
 
-    return h.lo + (static_cast<scalar_t>(K) + static_cast<scalar_t>(1)) *
-                      (h.hi - h.lo + static_cast<scalar_t>(1));
+    const scalar_t sentinel =
+        h.lo + (static_cast<scalar_t>(K) + static_cast<scalar_t>(1)) *
+                   (h.hi - h.lo + static_cast<scalar_t>(1));
+    STD_TORCH_CHECK(std::isfinite(sentinel),
+                    "cost range too large for the +inf sentinel to stay finite in "
+                    "this dtype; rescale the costs");
+    return sentinel;
 }
 
 template <typename scalar_t>

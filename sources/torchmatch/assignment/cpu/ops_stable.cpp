@@ -77,7 +77,12 @@ static inline scalar_t compute_sentinel(const scalar_t *data, int64_t count, int
     // solver therefore maximizes the number of allowed matches first and
     // minimizes their cost second. For nonnegative costs this reduces to
     // (max_finite + 1) * (K + 1).
-    return lo + static_cast<scalar_t>(K + 1) * (hi - lo + static_cast<scalar_t>(1));
+    const scalar_t sentinel =
+        lo + static_cast<scalar_t>(K + 1) * (hi - lo + static_cast<scalar_t>(1));
+    STD_TORCH_CHECK(std::isfinite(sentinel),
+                    "jonker: cost range too large for the +inf sentinel to stay finite "
+                    "in this dtype; rescale the costs or use float64.");
+    return sentinel;
 }
 
 // Repack a square solution into the caller's (n_rows,) row-to-col layout.
