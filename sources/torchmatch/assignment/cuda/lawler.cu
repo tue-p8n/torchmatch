@@ -1027,9 +1027,9 @@ Tensor solve(const Tensor &cost, cudaStream_t stream) {
     const auto rows = cost.size(0);
     const auto cols = cost.size(1);
 
-    auto cost_d = ts::to(cost, ScT::Double);
-    const double sentinel = assign_lap::compute_inf_sentinel<double>(cost_d, stream);
-    cost_d = assign_lap::rewrite_inf_to_sentinel(cost_d, sentinel, stream);
+    const auto cost_in = ts::contiguous(ts::to(cost, ScT::Double));
+    const double sentinel = assign_lap::compute_inf_sentinel<double>(cost_in, stream);
+    auto cost_d = assign_lap::rewrite_inf_to_sentinel(cost_in, sentinel, stream);
 
     const auto K = std::max(rows, cols);
     Tensor cost_square;
@@ -1048,8 +1048,10 @@ Tensor solve(const Tensor &cost, cudaStream_t stream) {
 
     solve_with_workspace(*ws, cost_square.const_data_ptr<double>(), stream);
 
-    return assign_lap::repack_row_to_col(ws->h_row_assignments, rows, cols,
-                                         cost.device());
+    return assign_lap::mask_forbidden_matches<double>(
+        cost_in,
+        assign_lap::repack_row_to_col(ws->h_row_assignments, rows, cols, cost.device()),
+        stream);
 }
 
 } // namespace match_lawler

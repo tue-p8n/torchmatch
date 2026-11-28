@@ -90,6 +90,14 @@ public parameter on a second face.
 
 - `NaN` and `-inf`: **rejected** at the entry point (signal upstream bugs).
 - `+inf`: **forbidden edge**, rewritten to a per-call finite sentinel.
+  For assignment, the sentinel is `lo + (K + 1) * (hi - lo + 1)`
+  over the finite range `[lo, hi]` widened to include 0
+  (`compute_sentinel` in `cpu/ops*.cpp`, `compute_inf_sentinel` in
+  `cuda/cuda_common.cuh`), so every op returns a matching with as many
+  allowed pairs as possible, cheapest among those.
+  A row matched along a `+inf` cell (only possible when no complete
+  allowed assignment exists) is masked to `-1` after the solve;
+  no assignment op raises on an infeasible instance.
 
 Rejection needs a reduced tensor read back as a Python number.
 That branch is a graph break under Dynamo,
