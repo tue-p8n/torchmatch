@@ -153,12 +153,12 @@ Tensor jonker_dense_batch_cuda(const Tensor &costs) {
     cudaStream_t stream = current_stream_for(dev);
     check_not_capturing(stream, "jonker_dense_batch");
 
-    auto cost_f = ts::to(costs, ScT::Float);
+    const auto cost_in = ts::contiguous(ts::to(costs, ScT::Float));
     // One sentinel across the whole batch, matching the CPU
     // jonker_dense_batch policy in cpu/ops_stable.cpp.
-    const float sentinel = assign_lap::compute_inf_sentinel<float>(cost_f, stream);
-    cost_f =
-        ts::contiguous(assign_lap::rewrite_inf_to_sentinel(cost_f, sentinel, stream));
+    const float sentinel = assign_lap::compute_inf_sentinel<float>(cost_in, stream);
+    auto cost_f =
+        ts::contiguous(assign_lap::rewrite_inf_to_sentinel(cost_in, sentinel, stream));
 
     int tile = match_batch::select_tile(static_cast<int>(K));
     STD_TORCH_CHECK(tile > 0, "Batched JV (CUDA) supports K <= ", match_batch::MAX_TILE,
@@ -173,7 +173,7 @@ Tensor jonker_dense_batch_cuda(const Tensor &costs) {
     cudaError_t err = cudaGetLastError();
     STD_TORCH_CHECK(err == cudaSuccess,
                     "batched JV kernel launch failed: ", cudaGetErrorString(err));
-    return result;
+    return assign_lap::mask_forbidden_matches<float>(cost_in, result, stream);
 }
 
 } // namespace

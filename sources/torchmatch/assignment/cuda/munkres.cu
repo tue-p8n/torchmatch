@@ -5,8 +5,9 @@
 //
 // Cost layout: column-major float, padded to square (K, K) where
 // K = max(rows, cols). The +inf rewrite sentinel keeps any match into
-// padded cells provably suboptimal, so the repack step normalizes them
-// to -1.
+// padded or forbidden cells provably suboptimal; the repack step
+// normalizes padded matches to -1, and mask_forbidden_matches does the
+// same for matches along a +inf cell.
 //
 // State is held by a `MunkresWorkspace` per (K, device), supplied by
 // `WorkspaceCache`. The coalesced `ControlBlock` lives on one managed
@@ -561,9 +562,9 @@ Tensor solve(const Tensor &cost, cudaStream_t stream) {
     const auto rows = cost.size(0);
     const auto cols = cost.size(1);
 
-    auto cost_f = ts::to(cost, ScT::Float);
-    const float sentinel = assign_lap::compute_inf_sentinel<float>(cost_f, stream);
-    cost_f = assign_lap::rewrite_inf_to_sentinel(cost_f, sentinel, stream);
+    const auto cost_in = ts::contiguous(ts::to(cost, ScT::Float));
+    const float sentinel = assign_lap::compute_inf_sentinel<float>(cost_in, stream);
+    auto cost_f = assign_lap::rewrite_inf_to_sentinel(cost_in, sentinel, stream);
 
     // Transpose + pad to (K, K) column-major. After the transpose, what
     // was row-major (rows, cols) becomes the column-major layout of the
@@ -592,8 +593,11 @@ Tensor solve(const Tensor &cost, cudaStream_t stream) {
     solve_with_workspace<float>(*ws, stream);
     CUDA_RUNTIME(cudaStreamSynchronize(stream));
 
-    return assign_lap::repack_row_to_col(ws->state.column_of_star_at_row, rows, cols,
-                                         cost.device());
+    return assign_lap::mask_forbidden_matches<float>(
+        cost_in,
+        assign_lap::repack_row_to_col(ws->state.column_of_star_at_row, rows, cols,
+                                      cost.device()),
+        stream);
 }
 
 } // namespace match_munkres

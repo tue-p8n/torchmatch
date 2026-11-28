@@ -175,12 +175,34 @@ __device__ __forceinline__ void atomic_max_val(double *addr, double val) {
     } while (assumed != old);
 }
 
+__device__ __forceinline__ void atomic_min_val(float *addr, float val) {
+    int *addr_i = reinterpret_cast<int *>(addr);
+    int old = *addr_i, assumed;
+    do {
+        assumed = old;
+        old = atomicCAS(addr_i, assumed,
+                        __float_as_int(fminf(val, __int_as_float(assumed))));
+    } while (assumed != old);
+}
+
+__device__ __forceinline__ void atomic_min_val(double *addr, double val) {
+    unsigned long long *addr_i = reinterpret_cast<unsigned long long *>(addr);
+    unsigned long long old = *addr_i, assumed;
+    do {
+        assumed = old;
+        old = atomicCAS(addr_i, assumed,
+                        __double_as_longlong(fmin(val, __longlong_as_double(assumed))));
+    } while (assumed != old);
+}
+
+// lo / hi start at 0 (see compute_inf_sentinel), so together they bound
+// every finite cell and 0.
 template <typename scalar_t>
 struct SentinelStats {
     int has_nan;
     int has_neg_inf;
-    int any_finite;
-    scalar_t max_finite;
+    scalar_t lo;
+    scalar_t hi;
 };
 
 template <typename scalar_t>
@@ -198,15 +220,21 @@ __global__ void k_scan_sentinel_stats(const scalar_t *__restrict__ data, int64_t
             // +inf is a forbidden-edge marker, not an error; it is
             // excluded from the max-finite reduction below.
         } else {
-            stats->any_finite = 1;
-            atomic_max_val(&stats->max_finite, v);
+            atomic_min_val(&stats->lo, v);
+            atomic_max_val(&stats->hi, v);
         }
     }
 }
 
 // Inspect a CUDA cost tensor (2-D or 3-D; K is derived from the trailing
 // two dims and shared across the batch, matching the CPU policy) and
-// return the +inf sentinel (max_finite + 1) * (K + 1). Rejects NaN
+// return the +inf sentinel lo + (K + 1) * (hi - lo + 1), where [lo, hi]
+// spans every finite cell and 0. Any K-edge assignment that uses d more
+// sentinel cells than another costs at least d * (S - lo) - K * (hi - lo)
+// more, which is positive, so the solver maximizes the number of allowed
+// matches before minimizing their cost. Sentinel-valued padding adds the
+// same constant to every assignment and leaves that ordering intact. For
+// nonnegative costs this is (max_finite + 1) * (K + 1). Rejects NaN
 // (caller bug: use +inf for forbidden pairs) and -inf (unboundedly
 // preferable edge has no defensible meaning and breaks the solver's
 // dual-variable invariants) — same policy as compute_sentinel in
@@ -221,7 +249,8 @@ inline scalar_t compute_inf_sentinel(const torch::stable::Tensor &cost,
     const int64_t K = std::max(rows, cols);
 
     SentinelStats<scalar_t> h{};
-    h.max_finite = -std::numeric_limits<scalar_t>::infinity();
+    h.lo = static_cast<scalar_t>(0);
+    h.hi = static_cast<scalar_t>(0);
 
     // Holds the allocation via RAII so a throwing CUDA_RUNTIME(...) check
     // below (launch failure, memcpy failure) still frees the buffer
@@ -248,10 +277,8 @@ inline scalar_t compute_inf_sentinel(const torch::stable::Tensor &cost,
     STD_TORCH_CHECK(!h.has_neg_inf,
                     "cost matrix contains -inf; -inf has no forbidden-edge meaning");
 
-    if (!h.any_finite)
-        return static_cast<scalar_t>(1);
-    return (h.max_finite + static_cast<scalar_t>(1)) *
-           (static_cast<scalar_t>(K) + static_cast<scalar_t>(1));
+    return h.lo + (static_cast<scalar_t>(K) + static_cast<scalar_t>(1)) *
+                      (h.hi - h.lo + static_cast<scalar_t>(1));
 }
 
 template <typename scalar_t>
@@ -299,6 +326,42 @@ inline torch::stable::Tensor repack_row_to_col(const int *h_col_assignment,
         out[r] = (c >= 0 && c < cols) ? static_cast<int64_t>(c) : -1;
     }
     return torch::stable::to(row_to_col, device);
+}
+
+template <typename scalar_t>
+__global__ void k_mask_forbidden(const scalar_t *__restrict__ cost, int64_t n,
+                                 int64_t cols, int64_t *__restrict__ row_to_col) {
+    const int64_t idx = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+    const int64_t stride = (int64_t)blockDim.x * gridDim.x;
+    for (int64_t i = idx; i < n; i += stride) {
+        const int64_t j = row_to_col[i];
+        if (j >= 0 && isinf(cost[i * cols + j]))
+            row_to_col[i] = -1;
+    }
+}
+
+// Set to -1 every row whose match lies on a +inf (forbidden) cell of
+// `cost`, the contiguous input as it was before the sentinel rewrite.
+// `cost` is (rows, cols) or (B, rows, cols); `row_to_col` is the
+// matching (rows,) or (B, rows) int64 result on the same device, edited
+// in place. The sentinel makes the solvers pick such a cell only when no
+// assignment with more allowed matches exists, so this turns "matched
+// along a forbidden edge" into the documented "unmatched".
+template <typename scalar_t>
+inline torch::stable::Tensor mask_forbidden_matches(const torch::stable::Tensor &cost,
+                                                    torch::stable::Tensor row_to_col,
+                                                    cudaStream_t stream) {
+    const int64_t n = row_to_col.numel();
+    const int64_t cols = cost.size(cost.dim() - 1);
+    if (n > 0) {
+        constexpr int threads = 256;
+        const int blocks = (int)std::min<int64_t>((n + threads - 1) / threads, 4096);
+        k_mask_forbidden<scalar_t><<<blocks, threads, 0, stream>>>(
+            static_cast<const scalar_t *>(cost.const_data_ptr()), n, cols,
+            row_to_col.mutable_data_ptr<int64_t>());
+        CUDA_RUNTIME(cudaGetLastError());
+    }
+    return row_to_col;
 }
 
 } // namespace assign_lap

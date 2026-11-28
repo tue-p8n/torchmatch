@@ -48,8 +48,9 @@ inline int jonker_compact_dispatch32(const float *c, int n, int64_t *r, int64_t 
 
 template <typename scalar_t>
 static inline scalar_t compute_sentinel(const scalar_t *data, int64_t count, int K) {
-    scalar_t max_finite = std::numeric_limits<scalar_t>::lowest();
-    bool any = false;
+    // 0 seeds both bounds: padding cells cost 0, so the range must cover it.
+    scalar_t lo = static_cast<scalar_t>(0);
+    scalar_t hi = static_cast<scalar_t>(0);
     bool has_nan = false;
     bool has_neg_inf = false;
     for (int64_t i = 0; i < count; i++) {
@@ -59,9 +60,8 @@ static inline scalar_t compute_sentinel(const scalar_t *data, int64_t count, int
         } else if (v == -std::numeric_limits<scalar_t>::infinity()) {
             has_neg_inf = true;
         } else if (std::isfinite(v)) {
-            if (v > max_finite)
-                max_finite = v;
-            any = true;
+            lo = std::min(lo, v);
+            hi = std::max(hi, v);
         }
     }
     STD_TORCH_CHECK(!has_nan,
@@ -70,8 +70,29 @@ static inline scalar_t compute_sentinel(const scalar_t *data, int64_t count, int
     STD_TORCH_CHECK(!has_neg_inf,
                     "jonker: cost matrix contains -inf. Use +inf for forbidden pairs; "
                     "-inf has no forbidden-edge meaning.");
-    return any ? (max_finite + static_cast<scalar_t>(1)) * static_cast<scalar_t>(K + 1)
-               : static_cast<scalar_t>(1);
+    // Every non-forbidden cell lies in [lo, hi]. A K-edge assignment with
+    // d more sentinel edges than another costs at least
+    //   d * (S - lo) - K * (hi - lo)
+    // more, which is positive for S = lo + (K + 1) * (hi - lo + 1). The
+    // solver therefore maximizes the number of allowed matches first and
+    // minimizes their cost second. For nonnegative costs this reduces to
+    // (max_finite + 1) * (K + 1).
+    return lo + static_cast<scalar_t>(K + 1) * (hi - lo + static_cast<scalar_t>(1));
+}
+
+// Repack a square solution into the caller's (n_rows,) row-to-col layout.
+// A row matched into a padded column, or along a +inf (forbidden) cell of
+// the original input, comes back as -1.
+template <typename scalar_t>
+static inline void repack_allowed(const scalar_t *problem, int n_rows, int n_cols,
+                                  const int64_t *rtc, int64_t *out) {
+    for (int i = 0; i < n_rows; i++) {
+        const int64_t j = rtc[i];
+        out[i] = (j >= 0 && j < n_cols &&
+                  std::isfinite(problem[static_cast<int64_t>(i) * n_cols + j]))
+                     ? j
+                     : -1;
+    }
 }
 
 Tensor solve_single(const Tensor &cost, SolverFn64 solver64, SolverFn32 solver32) {
@@ -89,6 +110,7 @@ Tensor solve_single(const Tensor &cost, SolverFn64 solver64, SolverFn32 solver32
 
     const int K = std::max(n_rows, n_cols);
     const bool is_f64 = cost.scalar_type() == ScT::Double;
+    const auto cost_c = ts::contiguous(cost);
 
     static thread_local std::vector<int64_t> tl_rtc, tl_ctr;
     tl_rtc.resize(K);
@@ -101,7 +123,7 @@ Tensor solve_single(const Tensor &cost, SolverFn64 solver64, SolverFn32 solver32
     if (is_f64) {
         static thread_local std::vector<double> tl_padded;
         tl_padded.resize(static_cast<size_t>(K) * K);
-        const double *src = cost.const_data_ptr<double>();
+        const double *src = cost_c.const_data_ptr<double>();
         const double sentinel = compute_sentinel(src, (int64_t)n_rows * n_cols, K);
         if (n_rows == K && n_cols == K) {
             for (int64_t k = 0; k < (int64_t)K * K; k++) {
@@ -123,7 +145,7 @@ Tensor solve_single(const Tensor &cost, SolverFn64 solver64, SolverFn32 solver32
     } else {
         static thread_local std::vector<float> tl_padded_f32;
         tl_padded_f32.resize(static_cast<size_t>(K) * K);
-        const float *src = cost.const_data_ptr<float>();
+        const float *src = cost_c.const_data_ptr<float>();
         const float sentinel = compute_sentinel(src, (int64_t)n_rows * n_cols, K);
         if (n_rows == K && n_cols == K) {
             for (int64_t k = 0; k < (int64_t)K * K; k++) {
@@ -145,10 +167,12 @@ Tensor solve_single(const Tensor &cost, SolverFn64 solver64, SolverFn32 solver32
     }
 
     STD_TORCH_CHECK(rc == 0, "jonker solver failed with code ", rc);
-    for (int i = 0; i < n_rows; i++) {
-        const int64_t j = tl_rtc[i];
-        out_ptr[i] = (j >= 0 && j < n_cols) ? j : -1;
-    }
+    if (is_f64)
+        repack_allowed(cost_c.const_data_ptr<double>(), n_rows, n_cols, tl_rtc.data(),
+                       out_ptr);
+    else
+        repack_allowed(cost_c.const_data_ptr<float>(), n_rows, n_cols, tl_rtc.data(),
+                       out_ptr);
     return out;
 }
 
@@ -211,10 +235,7 @@ Tensor solve_batch(const Tensor &costs, SolverFn64 solver64, SolverFn32 solver32
                         out_b[i] = -1;
                     continue;
                 }
-                for (int i = 0; i < n_rows; i++) {
-                    const int64_t j = tl_rtc[i];
-                    out_b[i] = (j >= 0 && j < n_cols) ? j : -1;
-                }
+                repack_allowed(problem, n_rows, n_cols, tl_rtc.data(), out_b);
             }
         });
     } else {
@@ -255,10 +276,7 @@ Tensor solve_batch(const Tensor &costs, SolverFn64 solver64, SolverFn32 solver32
                         out_b[i] = -1;
                     continue;
                 }
-                for (int i = 0; i < n_rows; i++) {
-                    const int64_t j = tl_rtc[i];
-                    out_b[i] = (j >= 0 && j < n_cols) ? j : -1;
-                }
+                repack_allowed(problem, n_rows, n_cols, tl_rtc.data(), out_b);
             }
         });
     }
@@ -334,10 +352,7 @@ solve_batch_unpacked(const Tensor &costs, SolverFn64 solver64, SolverFn32 solver
                         raw_b[i] = -1;
                     continue;
                 }
-                for (int i = 0; i < n_rows; i++) {
-                    const int64_t j = tl_rtc[i];
-                    raw_b[i] = (j >= 0 && j < n_cols) ? j : -1;
-                }
+                repack_allowed(problem, n_rows, n_cols, tl_rtc.data(), raw_b);
             }
         });
     };
@@ -430,22 +445,32 @@ Tensor jonker_scalar_cpu(const Tensor &cost) {
     }
 
     auto cost_f64 = ts::contiguous(ts::to(cost, ScT::Double));
+    const double *orig = cost_f64.const_data_ptr<double>();
+    const int64_t count = static_cast<int64_t>(nr) * nc;
+    // Same +inf rewrite as the padded solvers, so an instance without a
+    // complete allowed assignment still solves; forbidden matches are
+    // masked to -1 below.
+    const double sentinel =
+        compute_sentinel(orig, count, static_cast<int>(std::max(nr, nc)));
+    std::vector<double> work(orig, orig + count);
+    for (double &v : work)
+        if (!std::isfinite(v))
+            v = sentinel;
+
     const intptr_t k = std::min(nr, nc);
     std::vector<int64_t> a(k), b(k);
 
     const int rc = solve_rectangular_linear_sum_assignment(
-        nr, nc, cost_f64.mutable_data_ptr<double>(), /*maximize=*/false, a.data(),
-        b.data());
+        nr, nc, work.data(), /*maximize=*/false, a.data(), b.data());
 
     STD_TORCH_CHECK(rc != RECTANGULAR_LSAP_INVALID,
                     "jonker_scalar: cost contains NaN or -inf");
-    STD_TORCH_CHECK(rc != RECTANGULAR_LSAP_INFEASIBLE,
-                    "jonker_scalar: no feasible assignment (all rows blocked)");
     STD_TORCH_CHECK(rc == 0, "jonker_scalar: solver returned ", rc);
 
     int64_t *out_ptr = out.mutable_data_ptr<int64_t>();
     for (intptr_t i = 0; i < k; i++) {
-        out_ptr[a[i]] = b[i];
+        if (std::isfinite(orig[a[i] * nc + b[i]]))
+            out_ptr[a[i]] = b[i];
     }
     return out;
 }

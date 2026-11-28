@@ -1124,9 +1124,9 @@ Tensor solve(const Tensor &cost, cudaStream_t stream) {
     const auto rows = cost.size(0);
     const auto cols = cost.size(1);
 
-    auto cost_f = ts::to(cost, ScT::Float);
-    const float sentinel = assign_lap::compute_inf_sentinel<float>(cost_f, stream);
-    cost_f = assign_lap::rewrite_inf_to_sentinel(cost_f, sentinel, stream);
+    const auto cost_in = ts::contiguous(ts::to(cost, ScT::Float));
+    const float sentinel = assign_lap::compute_inf_sentinel<float>(cost_in, stream);
+    auto cost_f = assign_lap::rewrite_inf_to_sentinel(cost_in, sentinel, stream);
 
     auto cost_cm = ts::contiguous(ts::transpose(cost_f, 0, 1));
     const auto K = std::max(rows, cols);
@@ -1160,7 +1160,10 @@ Tensor solve(const Tensor &cost, cudaStream_t stream) {
     CUDA_RUNTIME(cudaMemcpy(ws->h_col_ass, ws->col_ass, K * sizeof(int),
                             cudaMemcpyDeviceToHost));
 
-    return assign_lap::repack_row_to_col(ws->h_col_ass, rows, cols, cost.device());
+    return assign_lap::mask_forbidden_matches<float>(
+        cost_in,
+        assign_lap::repack_row_to_col(ws->h_col_ass, rows, cols, cost.device()),
+        stream);
 }
 
 } // namespace match_hybrid
