@@ -57,7 +57,7 @@ jobs:
           NUXT_PUBLIC_SITE_URL: https://tue-p8n.github.io/torchmatch
           GITHUB_SHA: ${{ github.sha }}
           NODE_OPTIONS: --max-old-space-size=4096
-        run: bunx docyard build
+        run: bunx docyard@1.0.0 build
 
       - uses: actions/upload-pages-artifact@v3
         with:

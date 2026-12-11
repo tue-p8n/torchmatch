@@ -24,16 +24,16 @@ fmt *args:
 
 # Validate docyard.toml, content paths, and build prerequisites.
 docs-check:
-    bunx docyard check
+    bunx docyard@1.0.0 check
 
 # Serve the docs site locally with live reload at http://127.0.0.1:3000.
 docs-serve:
-    bunx docyard dev
+    bunx docyard@1.0.0 dev
 
 # Build the static docs site into dist/.
 docs-build:
-    NODE_OPTIONS="--max-old-space-size=4096" bunx docyard build
+    NODE_OPTIONS="--max-old-space-size=4096" bunx docyard@1.0.0 build
 
 # Preview the built docs site from dist/.
 docs-preview:
-    bunx docyard preview
+    bunx docyard@1.0.0 preview
