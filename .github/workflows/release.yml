@@ -1,0 +1,290 @@
+name: Release
+
+# The PyPI wheel is built inside a manylinux container (NOT inside
+# `nix develop`), following a cibuildwheel-style manylinux pipeline so it is
+# portable across pip/conda installs.
+#
+# torchmatch 2 ships one stable-ABI wheel per platform for every accelerator:
+# the GPU solvers are Triton kernels compiled at first use, so no per-CUDA
+# wheel variant exists.
+#
+# Pipeline:
+#   1. build-pypi-wheel: builds a stable ABI CPU wheel (cp312-abi3-manylinux)
+#      for PyPI. Compiled against PyTorch's stable LibTorch ABI (>=2.10) and
+#      Python's limited ABI (>=3.12), so the wheel works with any future torch
+#      and Python version without recompilation. An sdist is also produced as
+#      a fallback for non-x86_64 platforms (JIT-compiles at first import).
+#   2. build-windows-wheel: builds the stable ABI CPU wheel for win_amd64
+#      (cp312-abi3-win_amd64) and smoke-tests the JIT fallback under MSVC.
+#   3. test-windows-wheel: installs the Windows wheel next to the oldest and
+#      newest PyTorch builds across Python 3.12 and 3.13 and runs the smoke
+#      test without MSVC installed.
+#   4. publish-release: attaches the wheels and sdist to the GitHub Release.
+#   5. publish-pypi: publishes the wheels and sdist to PyPI.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name to (re-)build (e.g. v2.0.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+
+  # The oldest PyTorch the package supports. The wheels build against it so
+  # they import only stable-ABI symbols present in every later version.
+  TORCH_FLOOR: "torch==2.11.0"
+
+  # Auditwheel must NOT bundle libtorch; it is provided by the user's
+  # torch install.
+  AUDITWHEEL_EXCLUDE_COMMON: >-
+    --exclude libtorch.so
+    --exclude libtorch_cpu.so
+    --exclude libtorch_cuda.so
+    --exclude libtorch_python.so
+    --exclude libc10.so
+    --exclude libc10_cuda.so
+    --exclude libcuda.so.1
+    --exclude libnvToolsExt.so.1
+
+jobs:
+  build-pypi-wheel:
+    # Stable ABI CPU wheel for PyPI: compiled against PyTorch's stable
+    # LibTorch ABI (TORCH_TARGET_VERSION >= 2.10) and Python's limited ABI
+    # (Py_LIMITED_API 3.12). Works with any torch >= 2.10 and Python >= 3.12
+    # without recompilation. It is built with the oldest supported Python,
+    # since an abi3 wheel can only be built by an interpreter at least as
+    # new as its tag. An sdist is built alongside as a source fallback.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: quay.io/pypa/manylinux_2_28_x86_64@sha256:0f9ea13290d1f6b5c77cffbade29e127b0b1905a240afa4d79a18f5276c1a08d
+      options: --dns 8.8.8.8 --dns 1.1.1.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG_NAME }}
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+
+      - name: Install build dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          . .venv/bin/activate
+          # Install torch from the PyTorch CPU index, then install build tools
+          # from PyPI separately so uv doesn't resolve setuptools from the
+          # pytorch index (which pins setuptools==70.2.0, predating PEP 639).
+          uv pip install --index-url https://download.pytorch.org/whl/cpu "${TORCH_FLOOR}"
+          uv pip install 'setuptools>=77' wheel auditwheel
+
+      - name: Build stable ABI wheel and sdist
+        env:
+          TORCHMATCH_BUILD_CPU: "1"
+          TORCHMATCH_BUILD_TRANSPORT: "1"
+          TORCHMATCH_BUILD_STABLE_ABI: "1"
+        run: |
+          . .venv/bin/activate
+          uv build --no-build-isolation --out-dir dist/
+
+          mkdir -p wheelhouse
+          mv dist/*.tar.gz wheelhouse/
+          # shellcheck disable=SC2086
+          auditwheel repair dist/torchmatch-*.whl ${AUDITWHEEL_EXCLUDE_COMMON} -w wheelhouse/
+          ls wheelhouse/
+
+      - name: Verify wheel tag is cp312-abi3
+        run: |
+          wheel=$(ls wheelhouse/torchmatch-*.whl)
+          if ! echo "$wheel" | grep -q 'cp312-abi3'; then
+            echo "ERROR: expected cp312-abi3 wheel, got: $wheel"; exit 1
+          fi
+          echo "Wheel: $wheel"
+
+      - name: Smoke-test repaired wheel
+        run: |
+          uv venv --python 3.12 .venv-smoke
+          . .venv-smoke/bin/activate
+          uv pip install --index-url https://download.pytorch.org/whl/cpu "${TORCH_FLOOR}"
+          uv pip install wheelhouse/torchmatch-*.whl
+          python -c "
+          import torch, torchmatch
+          print('torchmatch', torchmatch.__version__)
+          assert torchmatch.assignment.solve(torch.rand(8, 8)).shape == (8,)
+          assert torchmatch.transport.matrix.solve(torch.rand(8, 8)).shape == (8, 8)
+          "
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-pypi
+          path: wheelhouse/*
+          if-no-files-found: error
+
+  build-windows-wheel:
+    # Stable ABI CPU wheel for win_amd64, built like the Linux wheel.
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG_NAME }}
+
+      - name: Set up the MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+
+      - name: Install build dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv --index-url https://download.pytorch.org/whl/cpu "$env:TORCH_FLOOR"
+          uv pip install --python .venv 'setuptools>=77' wheel ninja
+
+      - name: Build stable ABI wheel
+        env:
+          TORCHMATCH_BUILD_CPU: "1"
+          TORCHMATCH_BUILD_TRANSPORT: "1"
+          TORCHMATCH_BUILD_STABLE_ABI: "1"
+          DISTUTILS_USE_SDK: "1"
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .venv\Scripts\activate.ps1
+          uv build --wheel --no-build-isolation --out-dir wheelhouse/
+          Get-ChildItem wheelhouse
+
+      - name: Verify wheel tag is cp312-abi3
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $wheel = (Get-ChildItem wheelhouse\torchmatch-*.whl).Name
+          if ($wheel -notmatch 'cp312-abi3-win_amd64\.whl$') {
+            throw "expected cp312-abi3-win_amd64 wheel, got: $wheel"
+          }
+          Write-Host "Wheel: $wheel"
+
+      - name: Smoke-test the first-use compile of the CPU extensions
+        # Checks the MSVC flags of the CPU loaders with the wheel's sources.
+        env:
+          TORCHMATCH_FORCE_JIT: "1"
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv venv --python 3.12 .venv-jit
+          uv pip install --python .venv-jit --index-url https://download.pytorch.org/whl/cpu "$env:TORCH_FLOOR"
+          uv pip install --python .venv-jit ninja (Get-ChildItem wheelhouse\torchmatch-*.whl).FullName
+          .venv-jit\Scripts\activate.ps1
+          Push-Location tests
+          python ..\scripts\smoke_test_wheel.py
+          Pop-Location
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-windows
+          path: wheelhouse/torchmatch-*.whl
+          if-no-files-found: error
+
+  test-windows-wheel:
+    # Loads the wheel next to the oldest and newest PyTorch builds, verifying
+    # the stable-ABI contract across versions without MSVC installed.
+    needs: [build-windows-wheel]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { index: cpu, torch: "torch==2.11.0", python: "3.12" }
+          - { index: cpu, torch: "torch", python: "3.13" }
+          - { index: cu126, torch: "torch==2.11.0", python: "3.12" }
+          - { index: cu132, torch: "torch", python: "3.13" }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG_NAME }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel-windows
+          path: wheelhouse/
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+
+      - name: Install the wheel (${{ matrix.torch }}, ${{ matrix.index }})
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv venv --python '${{ matrix.python }}' .venv
+          uv pip install --python .venv --index-url 'https://download.pytorch.org/whl/${{ matrix.index }}' '${{ matrix.torch }}'
+          uv pip install --python .venv (Get-ChildItem wheelhouse\torchmatch-*.whl).FullName
+
+      - name: Smoke-test
+        working-directory: tests
+        run: ..\.venv\Scripts\python ..\scripts\smoke_test_wheel.py
+
+  publish-release:
+    needs: [build-pypi-wheel, test-windows-wheel]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG_NAME }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist/
+          merge-multiple: true
+
+      - name: List artifacts
+        run: ls -la dist/
+
+      - name: Create / update GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ env.TAG_NAME }}
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+  publish-pypi:
+    needs: publish-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist/
+          merge-multiple: true
+
+      - name: Publish stable ABI wheels and sdist to PyPI
+        # Publishes:
+        #   torchmatch-*-manylinux*.whl  stable ABI CPU wheel (cp312-abi3-manylinux)
+        #   torchmatch-*-win_amd64.whl   stable ABI CPU wheel (cp312-abi3-win_amd64)
+        #   torchmatch-*.tar.gz          sdist (C++ sources; JIT fallback elsewhere)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1 (v1.14.3)
+        with:
+          packages-dir: dist/

@@ -1,0 +1,89 @@
+name: Wheel
+
+# Builds the stable ABI CPU wheel the way release.yml builds the PyPI wheel
+# (with the oldest supported Python, which sets its abi3 tag), then runs the
+# test suite against that one wheel on every supported Python version.
+# CUDA tests skip on these runners.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TORCH_SPEC: "torch==2.11.0"
+  # The Linux wheels of torch 2.11 on PyPI pin this Triton; the CPU wheels
+  # do not depend on Triton, but the transport.samples modules import it.
+  TRITON_SPEC: "triton==3.6.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build stable ABI wheel
+        env:
+          TORCHMATCH_BUILD_CPU: "1"
+          TORCHMATCH_BUILD_TRANSPORT: "1"
+          TORCHMATCH_BUILD_STABLE_ABI: "1"
+        run: |
+          uv venv --python 3.12 .venv
+          . .venv/bin/activate
+          uv pip install --index-url https://download.pytorch.org/whl/cpu "${TORCH_SPEC}"
+          uv pip install 'setuptools>=77' wheel
+          uv build --wheel --no-build-isolation --out-dir dist/
+          ls dist/
+
+      - name: Verify wheel tag is cp312-abi3
+        run: |
+          wheel=$(ls dist/torchmatch-*.whl)
+          if ! echo "$wheel" | grep -q 'cp312-abi3'; then
+            echo "ERROR: expected cp312-abi3 wheel, got: $wheel"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-abi3
+          path: dist/*.whl
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel-abi3
+          path: dist/
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install the wheel
+        run: |
+          uv venv --python '${{ matrix.python }}' .venv
+          . .venv/bin/activate
+          uv pip install --index-url https://download.pytorch.org/whl/cpu "${TORCH_SPEC}"
+          uv pip install dist/torchmatch-*.whl "${TRITON_SPEC}" \
+            pytest pytest-timeout scipy
+
+      - name: Test (Python ${{ matrix.python }})
+        # Run from tests/ so that `import torchmatch` resolves to the
+        # installed wheel, not to a source tree.
+        working-directory: tests
+        run: |
+          ../.venv/bin/python -m pytest -q -p no:cacheprovider \
+            --rootdir=.. -c ../pyproject.toml .

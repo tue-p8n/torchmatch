@@ -1,0 +1,74 @@
+name: Deploy docs
+
+# Builds the Docyard docs site from docyard.toml + docs/ and deploys to
+# GitHub Pages.
+#
+# Triggers:
+#   - push to main: production deploy.
+#   - workflow_dispatch: manual rebuild.
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - sources/**
+      - docs/**
+      - components/**
+      - assets/**
+      - DESIGN.md
+      - extra.css
+      - docyard.toml
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python API extraction dependency
+        run: pip install griffe
+
+      - name: Build docs site
+        env:
+          NUXT_PUBLIC_SITE_URL: https://tue-p8n.github.io/torchmatch
+          GITHUB_SHA: ${{ github.sha }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: bunx docyard build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

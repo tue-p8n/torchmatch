@@ -1,0 +1,34 @@
+[site]
+title = "torchmatch"
+description = "Linear assignment and optimal transport solvers for PyTorch."
+url = "https://tue-p8n.github.io/torchmatch"
+repo = "https://github.com/tue-p8n/torchmatch"
+content = "docs"
+assets = "assets"
+components = "components"
+output = "dist"
+design = "DESIGN.md"
+navigation = "sidebar"
+favicon = "/favicon.svg"
+logo = { light = "/logo.svg", dark = "/logo-dark.svg", alt = "torchmatch" }
+
+[[footer.columns]]
+title = "Documentation"
+links = [
+  { label = "Quickstart", to = "/quickstart" },
+  { label = "Resources", to = "/resources" },
+  { label = "Docs", to = "/api" },
+]
+
+[[footer.columns]]
+title = "More"
+links = [
+  { label = "Tutorials", to = "/resources/tutorials" },
+  { label = "References", to = "/references" },
+]
+
+[[api]]
+language = "python"
+name = "torchmatch"
+src = "sources/torchmatch"
+source_url = "https://github.com/tue-p8n/torchmatch/blob/{rev}/{path}#L{line}"

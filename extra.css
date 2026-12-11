@@ -1,0 +1,50 @@
+/* Equal-hierarchy family blocks and quick action rows on the landing page. */
+.tm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.tm-family-block {
+  margin-top: 2.75rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--ui-border);
+}
+
+.tm-family-block > h2:first-child {
+  margin-top: 0;
+}
+
+.tm-use-cases {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
+
+.tm-use-case {
+  padding: 1.25rem 1.35rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 3px;
+  background: color-mix(
+    in oklab,
+    var(--ui-bg-elevated, transparent) 65%,
+    transparent
+  );
+}
+
+.tm-use-case > h3:first-child {
+  margin-top: 0;
+  font-size: 1.02rem;
+}
+
+.tm-use-case > p {
+  margin-bottom: 0.85rem;
+  font-size: 0.93rem;
+  color: var(--ui-text-muted);
+}
+
+.tm-use-case > :last-child {
+  margin-bottom: 0;
+}

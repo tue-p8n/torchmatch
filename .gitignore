@@ -1,0 +1,43 @@
+# Python bytecode and compiled extensions
+__pycache__/
+*.py[cod]
+*.so
+*.pyd
+
+# Packaging and build outputs
+build/
+dist/
+wheelhouse/
+*.egg-info/
+
+# Virtual environments and local env files
+.env
+.venv/
+.venvs/
+.direnv/
+
+# Caches, test artifacts, and notebooks
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# Nix build outputs
+/result
+/result-*
+
+# Documentation build
+.docyard/
+
+# Editor, worktree, and agent state
+.vscode/
+.fleet/
+.worktrees/
+.claude/
+.antigravitycli/
+**/superpowers/
