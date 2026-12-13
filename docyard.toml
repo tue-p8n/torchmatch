@@ -7,10 +7,8 @@ content = "docs"
 assets = "assets"
 components = "components"
 output = "dist"
-design = "DESIGN.md"
-navigation = "sidebar"
+design = ".brand/DESIGN.md"
 favicon = "/favicon.svg"
-logo = { light = "/logo.svg", dark = "/logo-dark.svg", alt = "torchmatch" }
 
 [[footer.columns]]
 title = "Documentation"

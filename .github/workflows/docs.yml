@@ -15,8 +15,6 @@ on:
       - docs/**
       - components/**
       - assets/**
-      - DESIGN.md
-      - extra.css
       - docyard.toml
       - .github/workflows/docs.yml
   workflow_dispatch:
@@ -35,6 +33,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the design
+        uses: actions/checkout@v4
+        with:
+          repository: tue-p8n/brand
+          ref: v1.0.0
+          path: .brand
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -57,7 +61,7 @@ jobs:
           NUXT_PUBLIC_SITE_URL: https://tue-p8n.github.io/torchmatch
           GITHUB_SHA: ${{ github.sha }}
           NODE_OPTIONS: --max-old-space-size=4096
-        run: bunx docyard@1.0.0 build
+        run: bunx docyard@1.0.3 build
 
       - uses: actions/upload-pages-artifact@v3
         with:
