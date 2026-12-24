@@ -16,6 +16,7 @@ on:
       - components/**
       - assets/**
       - docyard.toml
+      - docyard.lock
       - .github/workflows/docs.yml
   workflow_dispatch:
 
@@ -37,7 +38,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: tue-p8n/tue-p8n.github.io
-          ref: design-v1.1.1
+          ref: design-v1.2.0
           path: .brand
           sparse-checkout: brand
 
@@ -62,7 +63,7 @@ jobs:
           NUXT_PUBLIC_SITE_URL: https://tue-p8n.github.io/torchmatch
           GITHUB_SHA: ${{ github.sha }}
           NODE_OPTIONS: --max-old-space-size=4096
-        run: bunx docyard@1.0.4 build
+        run: bunx "docyard@$(jq -r .docyard docyard.lock)" build
 
       - uses: actions/upload-pages-artifact@v3
         with:
