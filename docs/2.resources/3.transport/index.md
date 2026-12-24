@@ -113,7 +113,7 @@ The `transport.matrix` dispatcher accepts four backends:
 
 ## In this section
 
-- [Quickstart](/quickstart/resources/transport) — first use of `matrix.solve` and `samples.loss`
+- [Quickstart](/quickstart/transport) — first use of `matrix.solve` and `samples.loss`
 - [Point-cloud tutorial](/resources/transport/point-clouds) — end-to-end Wasserstein training loss
 - [Algorithms](/resources/transport/algorithms) — Sinkhorn, debiasing, unbalanced OT, network simplex
 - [Reference](/resources/transport/reference) — full signatures for `matrix.solve` and `samples.loss`

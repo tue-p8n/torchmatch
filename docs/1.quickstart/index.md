@@ -105,7 +105,7 @@ cost = torch.tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
 print(torchmatch.assignment.solve(cost).tolist())   # [0, 1, -1]
 ```
 
-See the [Assignment quickstart](/quickstart/resources/assignment) for batched problems, unpacking, and
+See the [Assignment quickstart](/quickstart/assignment) for batched problems, unpacking, and
 direct op access.
 
 ## First transport solve
@@ -136,7 +136,7 @@ loss = torchmatch.transport.samples.loss(x, y)
 loss.backward()
 ```
 
-See the [Transport quickstart](/quickstart/resources/transport) for regularisation strength, debiasing
+See the [Transport quickstart](/quickstart/transport) for regularisation strength, debiasing
 (a correction that removes entropy artifacts from the plan), and backend selection.
 
 ## Op namespaces
@@ -172,7 +172,7 @@ Inside the shell: `uv sync --extra cu128 --all-groups` then `just test`.
 ## Next steps
 
 **Assignment**
-- [Quickstart](/quickstart/resources/assignment): batched problems, unpacking, backends
+- [Quickstart](/quickstart/assignment): batched problems, unpacking, backends
 - [Tracking tutorial](/resources/assignment/tracking): end-to-end SORT-style tracking
 - [Algorithms](/resources/assignment/algorithms): JV, Munkres, Lawler, Hybrid derivations
 - [Reference](/resources/assignment/reference): op signatures and constraints
@@ -180,7 +180,7 @@ Inside the shell: `uv sync --extra cu128 --all-groups` then `just test`.
 - [Migrating from 1.x](/quickstart/migrating): what changed in 2.0
 
 **Transport**
-- [Quickstart](/quickstart/resources/transport): `matrix.solve` and `samples.loss`
+- [Quickstart](/quickstart/transport): `matrix.solve` and `samples.loss`
 - [Point-cloud tutorial](/resources/transport/point-clouds): Wasserstein training loss
 - [Algorithms](/resources/transport/algorithms): Sinkhorn, debiasing, unbalanced OT
 - [Reference](/resources/transport/reference): `matrix.solve` and `samples.loss` signatures

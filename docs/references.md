@@ -4,7 +4,7 @@ description: Every citation used throughout the documentation, collected in one 
 navigation: false
 links:
   - label: 'Download references.bib ↓'
-    href: /references.bib
+    href: https://tue-p8n.github.io/torchmatch/references.bib
     target: _blank
 ---
 

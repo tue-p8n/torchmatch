@@ -71,7 +71,7 @@ The [Algorithms](/resources/assignment/algorithms) page explains the mathematica
 
 ## In this section
 
-- [Quickstart](/quickstart/resources/assignment): install, import, and run your first assignment
+- [Quickstart](/quickstart/assignment): install, import, and run your first assignment
 - [Tracking tutorial](/resources/assignment/tracking): end-to-end batched tracking with `jonker_dense_batch`
 - [Algorithms](/resources/assignment/algorithms): how Jonker-Volgenant, Munkres, Lawler, and Hybrid work and how they differ
 - [Reference](/resources/assignment/reference): full signature for every op
