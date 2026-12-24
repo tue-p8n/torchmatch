@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://tue-p8n.github.io/torchmatch/sitemap.xml

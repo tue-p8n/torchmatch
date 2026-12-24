@@ -34,13 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check out the design
-        uses: actions/checkout@v4
-        with:
-          repository: tue-p8n/tue-p8n.github.io
-          ref: design-v1.2.0
-          path: .brand
-          sparse-checkout: brand
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
