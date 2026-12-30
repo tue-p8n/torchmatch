@@ -8,6 +8,7 @@ assets = "assets"
 components = "components"
 output = "dist"
 favicon = "/favicon.svg"
+css = ["styles/landing.css"]
 
 # The design and the bar come from tue-p8n.github.io.
 [family]
